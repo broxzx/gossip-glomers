@@ -1,0 +1,9 @@
+2026/10/07 22:54:51 Received {c2 n0 {"type":"init","node_id":"n0","node_ids":["n0","n1","n2"],"msg_id":1}}
+2026/10/07 22:54:51 Node n0 initialized
+2026/10/07 22:54:51 Sent {"src":"n0","dest":"c2","body":{"in_reply_to":1,"type":"init_ok"}}
+2026/10/07 22:54:52 Received {c8 n0 {"type":"generate","msg_id":1}}
+2026/10/07 22:54:57 Received {c8 n0 {"type":"generate","msg_id":2}}
+2026/10/07 22:55:02 Received {c8 n0 {"type":"generate","msg_id":3}}
+2026/10/07 22:55:07 Received {c8 n0 {"type":"generate","msg_id":4}}
+2026/10/07 22:55:12 Received {c8 n0 {"type":"generate","msg_id":5}}
+2026/10/07 22:55:17 Received {c8 n0 {"type":"generate","msg_id":6}}

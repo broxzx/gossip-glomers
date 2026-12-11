@@ -1,0 +1,42 @@
+{:index 0, :time 5115205, :type :invoke, :process 0, :f :generate, :value nil}
+{:index 1, :time 6257309, :type :info, :process :nemesis, :f :start-partition, :value :majorities-ring}
+{:index 2, :time 7045765, :type :invoke, :process 2, :f :generate, :value nil}
+{:index 3, :time 7999710, :type :info, :process :nemesis, :f :start-partition, :value [:isolated {"n1" #{"n2"}, "n2" #{"n0"}, "n0" #{"n1"}}]}
+{:index 4, :time 8568437, :type :invoke, :process 1, :f :generate, :value nil}
+{:index 5, :time 5007119804, :type :info, :process 0, :f :generate, :value nil, :error :net-timeout}
+{:index 6, :time 5007261713, :type :info, :process 2, :f :generate, :value nil, :error :net-timeout}
+{:index 7, :time 5007291093, :type :invoke, :process 3, :f :generate, :value nil}
+{:index 8, :time 5008205259, :type :info, :process 1, :f :generate, :value nil, :error :net-timeout}
+{:index 9, :time 5009364393, :type :invoke, :process 4, :f :generate, :value nil}
+{:index 10, :time 5010238299, :type :invoke, :process 5, :f :generate, :value nil}
+{:index 11, :time 10007329116, :type :info, :process 3, :f :generate, :value nil, :error :net-timeout}
+{:index 12, :time 10007446225, :type :invoke, :process 6, :f :generate, :value nil}
+{:index 13, :time 10008832699, :type :info, :process 4, :f :generate, :value nil, :error :net-timeout}
+{:index 14, :time 10008887568, :type :invoke, :process 7, :f :generate, :value nil}
+{:index 15, :time 10009611625, :type :info, :process 5, :f :generate, :value nil, :error :net-timeout}
+{:index 16, :time 10010430821, :type :invoke, :process 8, :f :generate, :value nil}
+{:index 17, :time 15007178772, :type :info, :process 6, :f :generate, :value nil, :error :net-timeout}
+{:index 18, :time 15007263692, :type :invoke, :process 9, :f :generate, :value nil}
+{:index 19, :time 15008293466, :type :info, :process 7, :f :generate, :value nil, :error :net-timeout}
+{:index 20, :time 15008338746, :type :invoke, :process 10, :f :generate, :value nil}
+{:index 21, :time 15009816949, :type :info, :process 8, :f :generate, :value nil, :error :net-timeout}
+{:index 22, :time 15010183287, :type :invoke, :process 11, :f :generate, :value nil}
+{:index 23, :time 16401948557, :type :info, :process :nemesis, :f :stop-partition, :value nil}
+{:index 24, :time 16402576424, :type :info, :process :nemesis, :f :stop-partition, :value :network-healed}
+{:index 25, :time 20006998231, :type :info, :process 9, :f :generate, :value nil, :error :net-timeout}
+{:index 26, :time 20007093760, :type :invoke, :process 12, :f :generate, :value nil}
+{:index 27, :time 20007755167, :type :info, :process 10, :f :generate, :value nil, :error :net-timeout}
+{:index 28, :time 20007956556, :type :invoke, :process 13, :f :generate, :value nil}
+{:index 29, :time 20009572428, :type :info, :process 11, :f :generate, :value nil, :error :net-timeout}
+{:index 30, :time 20009602208, :type :invoke, :process 14, :f :generate, :value nil}
+{:index 31, :time 25006760692, :type :info, :process 12, :f :generate, :value nil, :error :net-timeout}
+{:index 32, :time 25006849111, :type :invoke, :process 15, :f :generate, :value nil}
+{:index 33, :time 25007451498, :type :info, :process 13, :f :generate, :value nil, :error :net-timeout}
+{:index 34, :time 25008552683, :type :invoke, :process 16, :f :generate, :value nil}
+{:index 35, :time 25008936221, :type :info, :process 14, :f :generate, :value nil, :error :net-timeout}
+{:index 36, :time 25009991166, :type :invoke, :process 17, :f :generate, :value nil}
+{:index 37, :time 25734016587, :type :info, :process :nemesis, :f :start-partition, :value :minority-third}
+{:index 38, :time 25735154052, :type :info, :process :nemesis, :f :start-partition, :value [:isolated {"n2" #{}, "n1" #{}, "n0" #{}}]}
+{:index 39, :time 30006573325, :type :info, :process 15, :f :generate, :value nil, :error :net-timeout}
+{:index 40, :time 30008004568, :type :info, :process 16, :f :generate, :value nil, :error :net-timeout}
+{:index 41, :time 30009471120, :type :info, :process 17, :f :generate, :value nil, :error :net-timeout}
