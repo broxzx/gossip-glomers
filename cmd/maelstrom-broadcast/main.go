@@ -6,6 +6,7 @@ import (
 	"os"
 	"slices"
 	"sync"
+	"time"
 
 	maelstrom "github.com/jepsen-io/maelstrom/demo/go"
 )
@@ -19,6 +20,11 @@ type BroadcastResponse struct {
 	Type string `json:"type"`
 }
 
+type BroadcastNodeResponse struct {
+	Type    string `json:"type"`
+	Message int    `json:"message"`
+}
+
 type RpcReadResponse struct {
 	Type     string `json:"type"`
 	Messages []int  `json:"messages"`
@@ -30,37 +36,84 @@ type TopologyResponse struct {
 
 func main() {
 	n := maelstrom.NewNode()
-	var messages []int
+	messages := make(map[int]bool)
+	queue := make(map[string][]int)
+	var nodes []string
+
 	mu := sync.Mutex{}
 	nMu := sync.Mutex{}
-	var nodes []string
+	qMu := sync.Mutex{}
 
 	n.Handle("broadcast", func(msg maelstrom.Message) error {
 		var body BroadcastBody
 		if err := json.Unmarshal(msg.Body, &body); err != nil {
 			return err
 		}
+		broadcastValue := body.Message
 
 		mu.Lock()
-		messages = append(messages, body.Message)
+		messages[broadcastValue] = true
 		mu.Unlock()
 
 		if msg.Src[0] == 'c' { // message was sent by maelstrom and needs to be broadcasted to other nodes
 			nMu.Lock()
 			peers := nodes
 			nMu.Unlock()
+
+			qMu.Lock()
 			for _, val := range peers {
-				n.Send(val, body)
+				queue[val] = append(queue[val], broadcastValue)
 			}
+			qMu.Unlock()
+
 			return n.Reply(msg, BroadcastResponse{Type: "broadcast_ok"})
 		}
 
-		return nil
+		return n.Reply(msg, BroadcastNodeResponse{Type: "broadcast_node_ok", Message: broadcastValue})
 	})
+
+	go func() {
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		for range ticker.C {
+			qMu.Lock()
+			cloneQueue := make(map[string][]int)
+
+			for key, values := range queue {
+				cloneQueue[key] = slices.Clone(values)
+			}
+			qMu.Unlock()
+
+			for key, values := range cloneQueue {
+				for _, value := range values {
+					_ = n.RPC(key, BroadcastBody{Type: "broadcast", Message: value}, func(msg maelstrom.Message) error {
+						if msg.Type() == "broadcast_node_ok" {
+							var responseNodeBody BroadcastNodeResponse
+							if err := json.Unmarshal(msg.Body, &responseNodeBody); err != nil {
+								return err
+							}
+
+							qMu.Lock()
+							queue[key] = removeItem(queue[msg.Src], responseNodeBody.Message)
+							qMu.Unlock()
+						}
+						return nil
+					})
+				}
+			}
+		}
+	}()
 
 	n.Handle("read", func(msg maelstrom.Message) error {
 		mu.Lock()
-		cMessages := slices.Clone(messages)
+		var cMessages []int
+
+		for key, value := range messages {
+			if value {
+				cMessages = append(cMessages, key)
+			}
+		}
+
 		mu.Unlock()
 		return n.Reply(msg, RpcReadResponse{Type: "read_ok", Messages: cMessages})
 	})
@@ -83,4 +136,14 @@ func main() {
 		log.Printf("Error: %s", err)
 		os.Exit(1)
 	}
+}
+
+func removeItem(arr []int, item int) []int {
+	for idx, val := range arr {
+		if item == val {
+			return append(arr[:idx], arr[idx+1:]...)
+		}
+	}
+
+	return arr
 }
