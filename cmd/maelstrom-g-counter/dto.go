@@ -9,10 +9,6 @@ type AddResponse struct {
 	Type string `json:"type"`
 }
 
-type ReadRequest struct {
-	Type string `json:"type"`
-}
-
 type ReadResponse struct {
 	Type  string `json:"type"`
 	Value int    `json:"value"`
