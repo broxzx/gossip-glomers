@@ -39,3 +39,9 @@ type ListCommittedOffsetsResponse struct {
 	Type    string         `json:"type"`
 	Offsets map[string]int `json:"offsets"`
 }
+
+type PartitionLog struct {
+	Id        string `json:"id"`
+	Value     int    `json:"value"`
+	Committed bool   `json:"committed"`
+}
