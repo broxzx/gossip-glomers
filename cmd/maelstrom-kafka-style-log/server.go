@@ -12,19 +12,21 @@ import (
 )
 
 type Server struct {
-	n       *maelstrom.Node
-	mu      sync.Mutex
-	storage map[string][]PartitionLog
-	kv      *maelstrom.KV
+	n         *maelstrom.Node
+	mu        sync.Mutex
+	logs      map[string][]PartitionLog
+	kv        *maelstrom.KV
+	committed map[string]int
 }
 
 func NewServer() *Server {
 	n := maelstrom.NewNode()
 	return &Server{
-		n:       n,
-		mu:      sync.Mutex{},
-		storage: make(map[string][]PartitionLog),
-		kv:      maelstrom.NewLinKV(n),
+		n:         n,
+		mu:        sync.Mutex{},
+		logs:      make(map[string][]PartitionLog),
+		kv:        maelstrom.NewLinKV(n),
+		committed: make(map[string]int),
 	}
 }
 
@@ -35,7 +37,7 @@ func (s *Server) handleSend() func(msg maelstrom.Message) error {
 			return err
 		}
 
-		offset := s.tryAddLog(body.Key, PartitionLog{Value: body.Msg, Committed: false, Id: uuid.NewString()})
+		offset := s.tryAddLog(body.Key, PartitionLog{Value: body.Msg, Id: uuid.NewString()})
 
 		return s.n.Reply(msg, SendResponse{Type: "send_ok", Offset: offset})
 	}
@@ -43,7 +45,7 @@ func (s *Server) handleSend() func(msg maelstrom.Message) error {
 
 func (s *Server) tryAddLog(key string, newLog PartitionLog) int {
 	s.mu.Lock()
-	originalLogs := s.storage[key]
+	originalLogs := s.logs[key]
 	s.mu.Unlock()
 
 	if originalLogs == nil {
@@ -57,7 +59,7 @@ func (s *Server) tryAddLog(key string, newLog PartitionLog) int {
 
 	for err != nil {
 		func() {
-			originalLogs = s.tryRead(key)
+			originalLogs = tryRead[[]PartitionLog](s, key)
 
 			if containsLog(originalLogs, newLog) {
 				updatedLogs = originalLogs
@@ -78,90 +80,31 @@ func (s *Server) tryAddLog(key string, newLog PartitionLog) int {
 	}
 
 	s.mu.Lock()
-	s.storage[key] = updatedLogs
+	s.logs[key] = updatedLogs
 	s.mu.Unlock()
 
 	return findLogIndex(updatedLogs, newLog)
 }
 
-func (s *Server) tryCommitLogs(key string, untilOffset int) {
-	original := slices.Clone(s.tryRead(key))
-	updated := slices.Clone(original)
+func tryRead[T int | []PartitionLog](s *Server, key string) T {
+	for {
+		var val T
+		ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+		err := s.kv.ReadInto(ctx, key, &val)
+		cancel()
 
-	markAsCommitted(untilOffset, updated)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
-	defer cancel()
-	err := s.kv.CompareAndSwap(ctx, key, original, updated, true)
-
-	for err != nil {
-		original = s.tryRead(key)
-		updated = slices.Clone(original)
-
-		markAsCommitted(untilOffset, updated)
-
-		func() {
-			ctx, cancel = context.WithTimeout(context.Background(), 500*time.Millisecond)
-			defer cancel()
-			err = s.kv.CompareAndSwap(ctx, key, original, updated, true)
-		}()
-	}
-
-	s.mu.Lock()
-	s.storage[key] = updated
-	s.mu.Unlock()
-}
-
-func markAsCommitted(untilOffset int, updated []PartitionLog) {
-	for idx := range untilOffset + 1 {
-		if idx >= len(updated) {
-			return
+		if err == nil {
+			return val
 		}
-		if !updated[idx].Committed {
-			updated[idx].Committed = true
-		}
-	}
-}
 
-func containsLog(logs []PartitionLog, want PartitionLog) bool {
-	for _, log := range logs {
-		if log.Id == want.Id {
-			return true
-		}
-	}
-
-	return false
-}
-
-func findLogIndex(logs []PartitionLog, want PartitionLog) int {
-	for idx, log := range slices.Backward(logs) {
-		if log.Id == want.Id {
-			return idx
-		}
-	}
-
-	return -1
-}
-
-func (s *Server) tryRead(key string) []PartitionLog {
-	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
-	defer cancel()
-
-	var logs []PartitionLog
-	err := s.kv.ReadInto(ctx, key, &logs)
-	for err != nil {
 		if maelstrom.ErrorCode(err) == maelstrom.KeyDoesNotExist {
-			return make([]PartitionLog, 0)
+			var empty T
+			if p, ok := any(&empty).(*[]PartitionLog); ok {
+				*p = make([]PartitionLog, 0)
+			}
+			return empty
 		}
-
-		func() {
-			ctx, cancel = context.WithTimeout(context.Background(), 500*time.Millisecond)
-			defer cancel()
-			err = s.kv.ReadInto(ctx, key, &logs)
-		}()
 	}
-
-	return logs
 }
 
 func (s *Server) handlePoll() func(msg maelstrom.Message) error {
@@ -174,9 +117,9 @@ func (s *Server) handlePoll() func(msg maelstrom.Message) error {
 		r := make(map[string][][2]int)
 
 		for wantedKey, wantedOffset := range body.Offsets {
-			values := s.tryRead(wantedKey)
+			values := tryRead[[]PartitionLog](s, wantedKey)
 			s.mu.Lock()
-			s.storage[wantedKey] = values
+			s.logs[wantedKey] = values
 			s.mu.Unlock()
 			r[wantedKey] = make([][2]int, 0)
 
@@ -204,6 +147,34 @@ func (s *Server) handleCommittedOffsets() func(msg maelstrom.Message) error {
 	}
 }
 
+func (s *Server) tryCommitLogs(key string, newOffset int) {
+	s.mu.Lock()
+	original := s.committed[key]
+	s.mu.Unlock()
+
+	if original >= newOffset {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	err := s.kv.CompareAndSwap(ctx, key+"-committed", original, newOffset, true)
+
+	for err != nil {
+		original = tryRead[int](s, key+"-committed")
+
+		func() {
+			ctx, cancel = context.WithTimeout(context.Background(), 500*time.Millisecond)
+			defer cancel()
+			err = s.kv.CompareAndSwap(ctx, key+"-committed", original, newOffset, true)
+		}()
+	}
+
+	s.mu.Lock()
+	s.committed[key] = newOffset
+	s.mu.Unlock()
+}
+
 func (s *Server) handleListCommittedOffsets() func(msg maelstrom.Message) error {
 	return func(msg maelstrom.Message) error {
 		var body ListCommittedOffsetsRequest
@@ -213,19 +184,36 @@ func (s *Server) handleListCommittedOffsets() func(msg maelstrom.Message) error 
 
 		r := make(map[string]int)
 		for _, wantedKey := range body.Keys {
-			partitionLogs := slices.Clone(s.tryRead(wantedKey))
-			s.mu.Lock()
-			s.storage[wantedKey] = partitionLogs
-			s.mu.Unlock()
-
-			for idx, partitionLog := range slices.Backward(partitionLogs) {
-				if partitionLog.Committed {
-					r[wantedKey] = idx
-					break
-				}
+			keyOffset := tryRead[int](s, wantedKey+"-committed")
+			if keyOffset == 0 {
+				continue
 			}
+			r[wantedKey] = keyOffset
+			s.mu.Lock()
+			s.committed[wantedKey] = keyOffset
+			s.mu.Unlock()
 		}
 
 		return s.n.Reply(msg, ListCommittedOffsetsResponse{Type: "list_committed_offsets_ok", Offsets: r})
 	}
+}
+
+func containsLog(logs []PartitionLog, want PartitionLog) bool {
+	for _, log := range logs {
+		if log.Id == want.Id {
+			return true
+		}
+	}
+
+	return false
+}
+
+func findLogIndex(logs []PartitionLog, want PartitionLog) int {
+	for idx, log := range slices.Backward(logs) {
+		if log.Id == want.Id {
+			return idx
+		}
+	}
+
+	return -1
 }
